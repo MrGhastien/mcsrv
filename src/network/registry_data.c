@@ -21,7 +21,9 @@ static void registry_entry_action(ResourceID* id, const void* entry, void* user_
     ctx->entries[ctx->idx] = (RegistryDataEntry){
         .id = *id,
     };
+    UNUSED(entry);
 
+    /*
     if (!registry_entry_to_nbt(entry,
                                ctx->registry_key,
                                &ctx->scratch_arena,
@@ -31,9 +33,7 @@ static void registry_entry_action(ResourceID* id, const void* entry, void* user_
                    RESID_UNWRAP(*id),
                    RESID_UNWRAP(ctx->registry_key));
     }
-    log_debugf("Added entry " RESID_FORMAT " of registry " RESID_FORMAT " to send",
-               RESID_UNWRAP(*id),
-               RESID_UNWRAP(ctx->registry_key));
+    */
     ctx->idx++;
 }
 
@@ -65,4 +65,5 @@ void send_all_registry_data(Connection* conn) {
     send_registry_data(conn, REGISTRY_PAINTING_VARIANT_KEY);
     send_registry_data(conn, REGISTRY_DAMAGE_TYPE_KEY);
     send_registry_data(conn, REGISTRY_WOLF_VARIANT_KEY);
+    send_registry_data(conn, REGISTRY_WORLDGEN_BIOME_KEY);
 }

@@ -11,6 +11,8 @@
 
 #define write_simple(buffer, value) bytebuf_write((buffer), &(value), sizeof(value))
 
+#define write_bool(buffer, value) bytebuf_write((buffer), &(value), sizeof(uint8_t))
+
 static void write_string(const string* str, ByteBuffer* buffer) {
     bytebuf_write_varint(buffer, str->length);
 
@@ -158,7 +160,7 @@ DEF_PKT_ENCODER(cfg_registry_data) {
     for (i32 i = 0; i < count; ++i) {
         RegistryDataEntry* entry = &payload->entries[i];
         write_resid(&entry->id, buffer);
-        bool present = entry->data.arena == NULL;
+        bool present = entry->data.arena != NULL;
         bytebuf_write(buffer, &present, sizeof present);
         if (present) {
             IOMux iomux = iomux_wrap_buffer(buffer);
@@ -288,7 +290,7 @@ DEF_PKT_ENCODER(play_login) {
 
     i32 endian_player_entity_id = hton32(payload->player_entity_id);
     write_simple(buffer, endian_player_entity_id);
-    write_simple(buffer, payload->hardcore);
+    write_bool(buffer, payload->hardcore);
     i32 dimension_count = vect_size(&payload->dimension_names);
     bytebuf_write_varint(buffer, dimension_count);
     for (i32 i = 0; i < dimension_count; i++) {
@@ -300,9 +302,9 @@ DEF_PKT_ENCODER(play_login) {
     bytebuf_write_varint(buffer, payload->view_distance);
     bytebuf_write_varint(buffer, payload->simulation_distance);
 
-    write_simple(buffer, payload->reduced_debug_info);
-    write_simple(buffer, payload->enable_respawn_screen);
-    write_simple(buffer, payload->limited_crafting);
+    write_bool(buffer, payload->reduced_debug_info);
+    write_bool(buffer, payload->enable_respawn_screen);
+    write_bool(buffer, payload->limited_crafting);
 
     bytebuf_write_varint(buffer, payload->spawn_dimension_type);
     write_resid(&payload->spawn_dimension_id, buffer);
@@ -311,11 +313,11 @@ DEF_PKT_ENCODER(play_login) {
     bytebuf_write(buffer, &hashed_seed, sizeof(hashed_seed));
 
     write_simple(buffer, payload->gamemode);
-    write_simple(buffer, payload->previous_game_mode);
+    //write_simple(buffer, payload->previous_game_mode);
 
-    write_simple(buffer, payload->debug_world);
-    write_simple(buffer, payload->flat_world);
-    write_simple(buffer, payload->has_death_location);
+    write_bool(buffer, payload->debug_world);
+    write_bool(buffer, payload->flat_world);
+    write_bool(buffer, payload->has_death_location);
 
     if (payload->has_death_location) {
         write_resid(&payload->death_dimension, buffer);
@@ -323,5 +325,5 @@ DEF_PKT_ENCODER(play_login) {
     }
     bytebuf_write_varint(buffer, payload->portal_cooldown);
     bytebuf_write_varint(buffer, payload->sea_level);
-    write_simple(buffer, payload->enforce_secure_chat);
+    write_bool(buffer, payload->enforce_secure_chat);
 }

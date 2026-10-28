@@ -12,7 +12,9 @@
 
 #include "registries.h"
 #include "utils/string.h"
+#include "world/data/biome.h"
 #include "world/data/block.h"
+#include "world/data/damage_type.h"
 #include "world/data/dimension_type.h"
 #include "world/data/mob_variants.h"
 #include "world/data/painting_variant.h"
@@ -32,11 +34,12 @@ typedef void (*to_nbt)(const void* data,
                        Arena* persistent_arena,
                        NBT* out_nbt);
 
-#define TYPE_LIST(X)                                                                               \
+#define TYPE_LIST(X, Y)                                                                            \
     X("minecraft", dimension_type, DimensionType)                                                  \
     X("minecraft", damage_type, DamageType)                                                        \
-    X("minecraft", painting_variant, PaintingVariant) \
-    X("minecraft", wolf_variant, WolfVariant)
+    X("minecraft", painting_variant, PaintingVariant)                                              \
+    X("minecraft", wolf_variant, WolfVariant)                                                      \
+    Y("minecraft", "worldgen/biome", biome, Biome)
 
 struct registry_type_def {
     ResourceID id;
@@ -52,7 +55,14 @@ static const struct registry_type_def registry_types[] = {
         &name##_to_nbt_generic,                                                                    \
         sizeof(T),                                                                                 \
     },
-    TYPE_LIST(X)
+#define Y(namespace, path, name, T)                                                                \
+    {                                                                                              \
+        STATIC_RESID(namespace, path),                                                             \
+        &name##_from_json_generic,                                                                 \
+        &name##_to_nbt_generic,                                                                    \
+        sizeof(T),                                                                                 \
+    },
+    TYPE_LIST(X, Y)
 #undef X
 };
 
@@ -71,7 +81,7 @@ static Registry root;
 static Arena arena;
 
 const ResourceID REGISTRY_BLOCK_KEY            = STATIC_RESID("minecraft", "block");
-const ResourceID REGISTRY_BIOME_KEY            = STATIC_RESID("minecraft", "worldgen/biome");
+const ResourceID REGISTRY_WORLDGEN_BIOME_KEY   = STATIC_RESID("minecraft", "worldgen/biome");
 const ResourceID REGISTRY_CHAT_TYPE_KEY        = STATIC_RESID("minecraft", "chat_type");
 const ResourceID REGISTRY_TRIM_PATTERN_KEY     = STATIC_RESID("minecraft", "trim_pattern");
 const ResourceID REGISTRY_TRIM_MATERIAL_KEY    = STATIC_RESID("minecraft", "trim_material");
@@ -86,17 +96,17 @@ const ResourceID REGISTRY_JUKEBOX_SONG_KEY     = STATIC_RESID("minecraft", "juke
 static void initialize_registries(void) {
     // TODO: Put correct structures here !
     registry_create(REGISTRY_BLOCK_KEY, sizeof(Block));
-    registry_create(REGISTRY_BIOME_KEY, sizeof(Block));
-    registry_create(REGISTRY_CHAT_TYPE_KEY, sizeof(Block));
-    registry_create(REGISTRY_TRIM_PATTERN_KEY, sizeof(Block));
-    registry_create(REGISTRY_TRIM_MATERIAL_KEY, sizeof(Block));
-    registry_create(REGISTRY_WOLF_VARIANT_KEY, sizeof(Block));
-    registry_create(REGISTRY_PAINTING_VARIANT_KEY, sizeof(Block));
+    registry_create(REGISTRY_WORLDGEN_BIOME_KEY, sizeof(Biome));
+    registry_create(REGISTRY_CHAT_TYPE_KEY, sizeof(int));
+    registry_create(REGISTRY_TRIM_PATTERN_KEY, sizeof(int));
+    registry_create(REGISTRY_TRIM_MATERIAL_KEY, sizeof(int));
+    registry_create(REGISTRY_WOLF_VARIANT_KEY, sizeof(WolfVariant));
+    registry_create(REGISTRY_PAINTING_VARIANT_KEY, sizeof(PaintingVariant));
     registry_create(REGISTRY_DIMENSION_TYPE_KEY, sizeof(DimensionType));
-    registry_create(REGISTRY_DAMAGE_TYPE_KEY, sizeof(Block));
-    registry_create(REGISTRY_BANNER_PATTERN_KEY, sizeof(Block));
-    registry_create(REGISTRY_ENCHANTMENT_KEY, sizeof(Block));
-    registry_create(REGISTRY_JUKEBOX_SONG_KEY, sizeof(Block));
+    registry_create(REGISTRY_DAMAGE_TYPE_KEY, sizeof(DamageType));
+    registry_create(REGISTRY_BANNER_PATTERN_KEY, sizeof(int));
+    registry_create(REGISTRY_ENCHANTMENT_KEY, sizeof(int));
+    registry_create(REGISTRY_JUKEBOX_SONG_KEY, sizeof(int));
 }
 
 static const struct registry_type_def* find_def(ResourceID id) {
@@ -178,6 +188,7 @@ static void register_data_elements(void) {
     register_registry_elements(REGISTRY_DAMAGE_TYPE_KEY, &scratch);
     register_registry_elements(REGISTRY_DIMENSION_TYPE_KEY, &scratch);
     register_registry_elements(REGISTRY_WOLF_VARIANT_KEY, &scratch);
+    register_registry_elements(REGISTRY_WORLDGEN_BIOME_KEY, &scratch);
 
     arena_clear(&scratch);
     arena_destroy(&scratch);

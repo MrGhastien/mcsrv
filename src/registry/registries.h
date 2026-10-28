@@ -4,7 +4,7 @@
 #include "resource/resource_id.h"
 
 extern const ResourceID REGISTRY_BLOCK_KEY;
-extern const ResourceID REGISTRY_BIOME_KEY;
+extern const ResourceID REGISTRY_WORLDGEN_BIOME_KEY;
 extern const ResourceID REGISTRY_CHAT_TYPE_KEY;
 extern const ResourceID REGISTRY_TRIM_PATTERN_KEY;
 extern const ResourceID REGISTRY_TRIM_MATERIAL_KEY;

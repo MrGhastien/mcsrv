@@ -1,4 +1,5 @@
 #include "world/data/dimension_type.h"
+#include "data/json.h"
 #include "definitions.h"
 #include "memory/allocators/arena.h"
 #include "platform/platform.h"
@@ -33,19 +34,19 @@ static enum IntProviderType int_provider_parse_type(const string str, Arena* scr
 }
 
 static IntOrProvider
-int_provider_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_arena) {
+int_provider_from_json(JSONHandle root, Arena* scratch_arena, Arena* persistent_arena) {
 
-    enum JSONType json_type = json_get_type(json);
+    enum JSONType json_type = json_get_type(root);
     if (json_type == JSON_INT) {
         return (IntOrProvider){
             .is_provider   = false,
-            .data.constant = json_get_int(json),
+            .data.constant = json_get_int(root),
         };
     }
 
-    json_move_to_cstr(json, "type");
-    string* type_name = json_get_string(json);
-    json_move_to_parent(json);
+    JSONHandle type_handle = json_move_to_name(root, STR_LITERAL("type"));
+    string* type_name      = json_get_string(type_handle);
+    json_move_to_parent(root);
 
     enum IntProviderType type = int_provider_parse_type(*type_name, scratch_arena);
     if (type == INT_PROVIDER_INVALID) {
@@ -58,32 +59,31 @@ int_provider_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_arena
     provider->type        = type;
 
     switch (type) {
-    case INT_PROVIDER_CONSTANT:
-        json_move_to_cstr(json, "value");
-        provider->data.constant_value = json_get_int(json);
-        json_move_to_parent(json);
-        json_easy_get_int(json, provider->data, constant_value);
+    case INT_PROVIDER_CONSTANT: {
+        JSONHandle value_handle       = json_move_to_name(root, STR_LITERAL("value"));
+        provider->data.constant_value = json_get_int(value_handle);
         break;
+    }
     case INT_PROVIDER_UNIFORM:
     case INT_PROVIDER_BIASED_TO_BOTTOM:
-        json_easy_get_int(json, provider->data.uniform_or_biased, min_inclusive);
-        json_easy_get_int(json, provider->data.uniform_or_biased, max_inclusive);
+        json_easy_get_int(root, provider->data.uniform_or_biased, min_inclusive);
+        json_easy_get_int(root, provider->data.uniform_or_biased, max_inclusive);
         break;
     case INT_PROVIDER_CLAMPED:
-        json_easy_get_int(json, provider->data.clamped, min_inclusive);
-        json_easy_get_int(json, provider->data.clamped, max_inclusive);
+        json_easy_get_int(root, provider->data.clamped, min_inclusive);
+        json_easy_get_int(root, provider->data.clamped, max_inclusive);
         provider->data.clamped.source =
-            int_provider_from_json(json, scratch_arena, persistent_arena);
+            int_provider_from_json(root, scratch_arena, persistent_arena);
         break;
     case INT_PROVIDER_CLAMPED_NORMAL:
-        json_easy_get_int(json, provider->data.clamped_normal, min_inclusive);
-        json_easy_get_int(json, provider->data.clamped_normal, max_inclusive);
-        json_easy_get_float(json, provider->data.clamped_normal, mean);
-        json_easy_get_float(json, provider->data.clamped_normal, deviation);
+        json_easy_get_int(root, provider->data.clamped_normal, min_inclusive);
+        json_easy_get_int(root, provider->data.clamped_normal, max_inclusive);
+        json_easy_get_float(root, provider->data.clamped_normal, mean);
+        json_easy_get_float(root, provider->data.clamped_normal, deviation);
         break;
     case INT_PROVIDER_WEIGHTED_LIST:
-        json_move_to_cstr(json, "distribution");
-        size_t length                            = json_get_length(json);
+        JSONHandle distrib_handle = json_move_to_name(root, STR_LITERAL("distribution"));
+        size_t length             = json_get_length(root);
         provider->data.weighted_list.entry_count = length;
         if (length == 0) {
             provider->data.weighted_list.entries = NULL;
@@ -92,16 +92,15 @@ int_provider_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_arena
 
         provider->data.weighted_list.entries =
             arena_allocate(persistent_arena, length * sizeof *provider->data.weighted_list.entries);
-        json_move_to_index(json, 0);
-        size_t idx = 0;
-        do {
-            struct weighted_entry* entry = &provider->data.weighted_list.entries[idx];
-            entry->data = int_provider_from_json(json, scratch_arena, persistent_arena);
-            json_easy_get_int(json, *entry, weight);
+        size_t idx                = 0;
+        JSONHandle element_handle = json_move_to_index(distrib_handle, 0);
+        while (json_is_ok(element_handle) && idx < length) {
+            struct int_weighted_entry* entry = &provider->data.weighted_list.entries[idx];
+            entry->data = int_provider_from_json(root, scratch_arena, persistent_arena);
+            json_easy_get_int(root, *entry, weight);
             idx++;
-        } while (json_move_to_next_sibling(json) == JSONE_OK);
-        json_move_to_parent(json);
-        json_move_to_parent(json);
+            element_handle = json_move_to_next_sibling(element_handle);
+        }
         break;
     default:
         platform_abort();
@@ -218,46 +217,43 @@ DEFINE_FROM_JSON(DimensionType, dimension_type) {
     UNUSED(scratch_arena);
     DimensionType new_type;
 
-    if (json_move_to_cstr(json, "fixed_time") == JSONE_OK) {
-        new_type.fixed_time = json_get_int(json);
-        json_move_to_parent(json);
+    JSONHandle root_handle = json_get_root(json);
+
+    JSONHandle fixed_handle = json_move_to_name(root_handle, STR_LITERAL("fixed_time"));
+    if(json_is_ok(fixed_handle)) {
+        new_type.fixed_time = json_get_int(fixed_handle);
     }
 
-    json_easy_get_bool(json, new_type, has_skylight);
-    json_easy_get_bool(json, new_type, has_ceiling);
-    json_easy_get_bool(json, new_type, ultrawarm);
-    json_easy_get_bool(json, new_type, natural);
+    json_easy_get_bool(root_handle, new_type, has_skylight);
+    json_easy_get_bool(root_handle, new_type, has_ceiling);
+    json_easy_get_bool(root_handle, new_type, ultrawarm);
+    json_easy_get_bool(root_handle, new_type, natural);
 
-    json_move_to_cstr(json, "coordinate_scale");
-    new_type.coordinate_scale = json_get_float(json);
-    json_move_to_parent(json);
+    json_easy_get_float(root_handle, new_type, coordinate_scale);
 
-    json_easy_get_bool(json, new_type, bed_works);
-    json_easy_get_bool(json, new_type, respawn_anchor_works);
-    json_easy_get_int(json, new_type, min_y);
-    json_easy_get_int(json, new_type, height);
-    json_easy_get_int(json, new_type, logical_height);
+    json_easy_get_bool(root_handle, new_type, bed_works);
+    json_easy_get_bool(root_handle, new_type, respawn_anchor_works);
+    json_easy_get_int(root_handle, new_type, min_y);
+    json_easy_get_int(root_handle, new_type, height);
+    json_easy_get_int(root_handle, new_type, logical_height);
 
-    json_move_to_cstr(json, "infiniburn");
-    string* tmp = json_get_string(json); // Allocated with `scratch`, in json data
+    JSONHandle infiniburn_handle = json_move_to_name(root_handle, STR_LITERAL("infiniburn"));
+    string* tmp = json_get_string(infiniburn_handle); // Allocated with `scratch`, in json data
     resid_parse(*tmp, persistent_arena, &new_type.infiniburn);
-    json_move_to_parent(json);
 
-    json_move_to_cstr(json, "effects");
-    tmp = json_get_string(json); // Allocated with `scratch`, in json data
+    JSONHandle effects_handle = json_move_to_name(root_handle, STR_LITERAL("effects"));
+    tmp = json_get_string(effects_handle); // Allocated with `scratch`, in json data
     resid_parse(*tmp, persistent_arena, &new_type.effects);
-    json_move_to_parent(json);
 
-    json_move_to_cstr(json, "ambient_light");
-    new_type.ambient_light = json_get_float(json);
-    json_move_to_parent(json);
-    json_easy_get_bool(json, new_type, piglin_safe);
-    json_easy_get_bool(json, new_type, has_raids);
-    json_move_to_cstr(json, "monster_spawn_light_level");
+    json_easy_get_float(root_handle, new_type, ambient_light)
+    json_easy_get_bool(root_handle, new_type, piglin_safe);
+    json_easy_get_bool(root_handle, new_type, has_raids);
+
+    JSONHandle monster_spawn_light_level_handle = json_move_to_name(root_handle, STR_LITERAL("monster_spawn_light_level"));
     new_type.monster_spawn_light_level =
-        int_provider_from_json(json, scratch_arena, persistent_arena);
-    json_move_to_parent(json);
-    json_easy_get_int(json, new_type, monster_spawn_block_light_limit);
+        int_provider_from_json(monster_spawn_light_level_handle, scratch_arena, persistent_arena);
+
+    json_easy_get_int(root_handle, new_type, monster_spawn_block_light_limit);
 
     return new_type;
 }
@@ -278,7 +274,8 @@ DEFINE_TO_NBT(DimensionType, dimension_type) {
     nbt_easy_int(out_nbt, obj, min_y);
     nbt_easy_int(out_nbt, obj, height);
     nbt_easy_int(out_nbt, obj, logical_height);
-    nbt_put_str(out_nbt, STR_LITERAL("infiniburn"), resid_to_string(&obj->infiniburn, scratch_arena));
+    nbt_put_str(
+        out_nbt, STR_LITERAL("infiniburn"), resid_to_string(&obj->infiniburn, scratch_arena));
     nbt_put_str(out_nbt, STR_LITERAL("effects"), resid_to_string(&obj->effects, scratch_arena));
 
     nbt_easy_float(out_nbt, obj, ambient_light);

@@ -33,15 +33,16 @@ static u64 death_message_type_value_count =
 DEFINE_FROM_JSON(DamageType, damage_type) {
     DamageType result = {};
 
-    json_easy_get_float(json, result, exhaustion);
+    JSONHandle root_handle = json_get_root(json);
+    json_easy_get_float(root_handle, result, exhaustion);
 
-    result.message_id = json_easy_get_string(json, "message_id", persistent_arena);
+    result.message_id = json_easy_get_string(root_handle, "message_id", persistent_arena);
 
     result.scaling =
-        json_easy_get_enum(json, "scaling", scaling_values, scaling_value_count, scratch_arena);
+        json_easy_get_enum(root_handle, "scaling", scaling_values, scaling_value_count, scratch_arena);
     result.effects =
-        json_easy_get_enum(json, "effects", effects_values, effects_value_count, scratch_arena);
-    result.death_message_type = json_easy_get_enum(json,
+        json_easy_get_enum(root_handle, "effects", effects_values, effects_value_count, scratch_arena);
+    result.death_message_type = json_easy_get_enum(root_handle,
                                                    "death_message_type",
                                                    death_message_type_values,
                                                    death_message_type_value_count,

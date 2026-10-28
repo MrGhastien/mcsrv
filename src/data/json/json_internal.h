@@ -20,8 +20,8 @@ typedef struct json_token {
     i64 prev_sibling_index;
 } JSONToken;
 
-void append_token(JSON* json, JSONToken* new_token);
+i64 add_token(JSONHandle parent_handle, JSONToken* new_token);
 
-void increment_parent_total_lengths(JSON* json);
+void increment_parent_total_lengths(JSON* json, JSONToken* token);
 
 #endif /* ! JSON_INTERNAL_H */

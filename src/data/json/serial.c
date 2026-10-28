@@ -5,7 +5,6 @@
 #include "logger.h"
 #include "memory/allocators/arena.h"
 #include "memory/mem_tags.h"
-#include "memory/memory.h"
 #include "platform/platform.h"
 #include "utils/iomux.h"
 #include "utils/str_builder.h"
@@ -23,12 +22,6 @@ typedef struct JSONWriteContext {
     i32 current_index;
     const JSON* json;
 } JSONWriteContext;
-
-typedef struct JSONReadContext {
-    Vector stack;
-    Arena* arena;
-    JSON* json;
-} JSONReadContext;
 
 typedef struct JSONTokenMetadata {
     enum JSONType type;
@@ -184,8 +177,9 @@ typedef struct parse_info {
     u64 idx;
     u64 val_idx;
     JSON* json;
+    Vector stack;
     string name;
-} ParsingInfo;
+} JSONReadContext;
 
 static char* names[_TOK_COUNT] = {
     [TOK_LBRACE]   = "{",
@@ -379,7 +373,7 @@ json_lex(IOMux multiplexer, Vector* tok_list, Vector* tok_values, Arena* scratch
     return token == TOK_EOF;
 }
 
-static enum JSONLexUnit peek_token(ParsingInfo* info) {
+static enum JSONLexUnit peek_token(JSONReadContext* info) {
     enum JSONLexUnit unit;
     vect_get(info->tok_list, info->idx, &unit);
     if (unit >= _TOK_COUNT || unit < TOK_LBRACE)
@@ -387,7 +381,7 @@ static enum JSONLexUnit peek_token(ParsingInfo* info) {
     return unit;
 }
 
-static enum JSONLexUnit pop_token(ParsingInfo* info) {
+static enum JSONLexUnit pop_token(JSONReadContext* info) {
     enum JSONLexUnit unit;
     vect_get(info->tok_list, info->idx, &unit);
     if (unit >= _TOK_COUNT || unit < TOK_LBRACE)
@@ -396,7 +390,7 @@ static enum JSONLexUnit pop_token(ParsingInfo* info) {
     return unit;
 }
 
-static LexUnitValue* pop_value(ParsingInfo* info) {
+static LexUnitValue* pop_value(JSONReadContext* info) {
     LexUnitValue* value = vect_ref(info->tok_values, info->val_idx);
     info->val_idx++;
     return value;
@@ -421,9 +415,9 @@ static void json_assign_value(JSONToken* token, LexUnitValue* value) {
     }
 }
 
-static enum JSONStatus json_analyze(ParsingInfo* info);
+static enum JSONStatus json_analyze(JSONReadContext* info);
 
-static enum JSONStatus json_analyze_obj(ParsingInfo* info) {
+static enum JSONStatus json_analyze_obj(JSONReadContext* info) {
     enum JSONLexUnit unit = peek_token(info);
     if (unit == TOK_RBRACE) {
         pop_token(info);
@@ -460,7 +454,7 @@ static enum JSONStatus json_analyze_obj(ParsingInfo* info) {
     return JSONE_OK;
 }
 
-static enum JSONStatus json_analyze_array(ParsingInfo* info) {
+static enum JSONStatus json_analyze_array(JSONReadContext* info) {
     enum JSONLexUnit unit = peek_token(info);
     if (unit == TOK_RBRACKET) {
         pop_token(info);
@@ -480,11 +474,23 @@ static enum JSONStatus json_analyze_array(ParsingInfo* info) {
     return JSONE_OK;
 }
 
-static enum JSONStatus json_analyze(ParsingInfo* info) {
-    if (vect_size(&info->json->stack) > 512) {
+static enum JSONStatus json_analyze(JSONReadContext* info) {
+    if (vect_size(&info->stack) > 512) {
         log_error("[JSON] Reached maximum nesting depth of 512");
         return JSONE_MAX_NESTING;
     }
+
+    JSONHandle parent = {
+        .json = info->json,
+    };
+
+    if (info->idx == 0) {
+        parent.token_index = JSONE_NO_ROOT;
+    } else {
+        platform_assert(vect_peek(&info->stack, &parent.token_index),
+                        "Unexpected JSON object after end of file");
+    }
+
     enum JSONStatus status;
     enum JSONLexUnit unit = pop_token(info);
     LexUnitValue* val     = NULL;
@@ -496,25 +502,23 @@ static enum JSONStatus json_analyze(ParsingInfo* info) {
 
     switch (unit) {
     case TOK_LBRACE: {
-        i64 new_index = vect_size(&info->json->tokens);
-        append_token(info->json, &new_token);
-        if (!vect_add(&info->json->stack, &new_index)) {
+        i64 new_index = add_token(parent, &new_token);
+        if (!vect_add(&info->stack, &new_index)) {
             log_error("[JSON] Reached maximum nesting depth of 512");
             return JSONE_MAX_NESTING;
         }
         status = json_analyze_obj(info);
-        vect_pop(&info->json->stack, NULL);
+        vect_pop(&info->stack, NULL);
         return status;
     }
     case TOK_LBRACKET: {
-        i64 new_index = vect_size(&info->json->tokens);
-        append_token(info->json, &new_token);
-        if (!vect_add(&info->json->stack, &new_index)) {
+        i64 new_index = add_token(parent, &new_token);
+        if (!vect_add(&info->stack, &new_index)) {
             log_error("[JSON] Reached maximum nesting depth of 512");
             return JSONE_MAX_NESTING;
         }
         status = json_analyze_array(info);
-        vect_pop(&info->json->stack, NULL);
+        vect_pop(&info->stack, NULL);
         return status;
     }
 
@@ -526,7 +530,7 @@ static enum JSONStatus json_analyze(ParsingInfo* info) {
         json_assign_value(&new_token, val);
         EXPLICIT_FALLTHROUGH;
     case TOK_NULL:
-        append_token(info->json, &new_token);
+        add_token(parent, &new_token);
         return JSONE_OK;
     default:
         log_errorf("[JSON] Unexpected token %s.", names[unit]);
@@ -554,7 +558,7 @@ enum JSONStatus json_parse(IOMux multiplexer, Arena* arena, JSON* out_json) {
         return JSONE_UNKNOWN_TOKEN;
     }
 
-    ParsingInfo info = {
+    JSONReadContext info = {
         .json       = out_json,
         .idx        = 0,
         .val_idx    = 0,
@@ -562,6 +566,8 @@ enum JSONStatus json_parse(IOMux multiplexer, Arena* arena, JSON* out_json) {
         .tok_values = &unit_values,
         .name       = STR_EMPTY,
     };
+
+    vect_init(&info.stack, &parsing_arena, 512, sizeof(i64));
 
     *out_json = json_create(arena, 64);
 
@@ -571,12 +577,11 @@ enum JSONStatus json_parse(IOMux multiplexer, Arena* arena, JSON* out_json) {
         if (unit != TOK_EOF) {
             log_error("[JSON] Extra tokens detected after end of JSON tree");
             status = JSONE_UNEXPECTED_TOKEN;
-        } else if (vect_size(&info.json->stack) > 0) {
+        } else if (vect_size(&info.stack) > 0) {
             log_error("[JSON] Missing delimiter for composite token.");
             status = JSONE_MISSING_TOKEN;
         } else {
             assert(info.val_idx == vect_size(&unit_values));
-            vect_add_imm(&info.json->stack, (i64)0);
         }
     }
     arena_destroy(&parsing_arena);
@@ -586,7 +591,8 @@ enum JSONStatus json_parse(IOMux multiplexer, Arena* arena, JSON* out_json) {
 enum JSONStatus json_from_file(string path, Arena* arena, JSON* out_json) {
     IOMux mux = iomux_open(path, "r");
     if (mux == -1) {
-        log_errorf("[JSON] Could not open file '%s' for JSON parsing: %s", cstr(&path), get_last_error());
+        log_errorf(
+            "[JSON] Could not open file '%s' for JSON parsing: %s", cstr(&path), get_last_error());
         return JSONE_IO;
     }
 

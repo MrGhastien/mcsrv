@@ -8,16 +8,18 @@
 
 DEFINE_FROM_JSON(PaintingVariant, painting_variant) {
     PaintingVariant result = {};
-    string asset_id        = json_easy_get_string(json, "asset_id", scratch_arena);
+    JSONHandle root_handle = json_get_root(json);
+
+    string asset_id        = json_easy_get_string(root_handle, "asset_id", scratch_arena);
 
     if (!resid_parse(asset_id, persistent_arena, &result.asset_id))
         return result;
 
-    json_easy_get_int(json, result, width);
-    json_easy_get_int(json, result, height);
+    json_easy_get_int(root_handle, result, width);
+    json_easy_get_int(root_handle, result, height);
 
-    result.title  = json_easy_get_string(json, "title", scratch_arena);
-    result.author = json_easy_get_string(json, "author", scratch_arena);
+    result.title  = json_easy_get_string(root_handle, "title", scratch_arena);
+    result.author = json_easy_get_string(root_handle, "author", scratch_arena);
 
     return result;
 }

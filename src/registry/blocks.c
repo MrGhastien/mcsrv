@@ -7,6 +7,7 @@
 #include "memory/mem_tags.h"
 #include "registries.h"
 #include "registry.h"
+#include "registry/codec.h"
 #include "resource/resource_id.h"
 #include "utils/str_builder.h"
 #include "utils/string.h"
@@ -15,6 +16,14 @@
 
 static Arena block_persistent_arena;
 static PoolAllocator property_pool;
+
+static const char* property_type_values[] = {
+    [BLOCK_PROP_ENUM]    = "enum",
+    [BLOCK_PROP_INTEGER] = "int",
+    [BLOCK_PROP_BOOL]    = "bool",
+};
+static u64 property_type_value_count =
+    sizeof(property_type_values) / sizeof(property_type_values[0]);
 
 static bool validate_property_name(const string* name) {
     char c;
@@ -41,9 +50,9 @@ i64 register_bool_state_property(string name) {
     }
 
     StateProperty* property = pool_alloc(&property_pool, &index);
-    *property               = (StateProperty) {
-                      .type = BLOCK_PROP_BOOL,
-                      .name = name,
+    *property               = (StateProperty){
+        .type = BLOCK_PROP_BOOL,
+        .name = name,
     };
     return index;
 }
@@ -56,10 +65,10 @@ i64 register_integer_state_property(string name, i32 minimum, i32 maximum) {
     }
 
     StateProperty* property = pool_alloc(&property_pool, &index);
-    *property               = (StateProperty) {
-                      .type = BLOCK_PROP_INTEGER,
-                      .name = name,
-                      .info.integer =
+    *property               = (StateProperty){
+        .type = BLOCK_PROP_INTEGER,
+        .name = name,
+        .info.integer =
             {
                            .min = minimum,
                            .max = maximum,
@@ -76,10 +85,10 @@ i64 register_enum_state_property(string name, string* values, u64 value_count) {
     }
 
     StateProperty* property = pool_alloc(&property_pool, &index);
-    *property               = (StateProperty) {
-                      .name = name,
-                      .type = BLOCK_PROP_ENUM,
-                      .info.enumeration =
+    *property               = (StateProperty){
+        .name = name,
+        .type = BLOCK_PROP_ENUM,
+        .info.enumeration =
             {
                                .value_count = value_count,
                                .values      = values,
@@ -123,56 +132,89 @@ static void register_simple_block(const char* name, Arena* arena, const BlockPro
 }
 
 static void register_state_properties(JSON* json) {
-    json_move_to_cstr(json, "state_properties");
-    json_move_to_index(json, 0);
-    do {
-        json_move_to_cstr(json, "type");
-        string* type = json_get_string(json);
-        json_move_cstr(json, "../name");
-        string* name = json_get_string(json);
-        string name_cpy = str_create_copy(*name, &block_persistent_arena);
+    JSONHandle root_handle       = json_get_root(json);
+    JSONHandle properties_handle = json_move_to_name(root_handle, STR_LITERAL("state_properties"));
+    if (!json_assert_type(properties_handle,
+                          JSON_ARRAY,
+                          STR_LITERAL("Invalid block state property registry data format"))) {
+        return;
+    }
 
-        log_debugf("Registry: registring block state property %s.", cstr(name));
+    JSONHandle element_handle = json_move_to_index(properties_handle, 0);
+    while (json_is_ok(element_handle)) {
+        enum BlockStatePropertyType type = json_easy_get_enum(element_handle,
+                                                              "type",
+                                                              property_type_values,
+                                                              property_type_value_count,
+                                                              &block_persistent_arena);
+        string name = json_easy_get_string(element_handle, "name", &block_persistent_arena);
 
-        if (str_compare_cstr(*type, "int") == 0) {
-            json_move_cstr(json, "../min");
-            i32 min = json_get_int(json);
-            json_move_cstr(json, "../max");
-            i32 max = json_get_int(json);
-            register_integer_state_property(name_cpy, min, max);
-        } else if (str_compare_cstr(*type, "enum") == 0) {
-            json_move_cstr(json, "../values");
-            i64 len = json_get_length(json);
+        log_debugf("Registry: registring block state property %s.", cstr(&name));
 
-            string* values = arena_callocate(&block_persistent_arena, sizeof *values * len /* , ALLOC_TAG_WORLD */);
+        switch (type) {
+        case BLOCK_PROP_ENUM: {
+            JSONHandle values_handle = json_move_to_name(element_handle, STR_LITERAL("values"));
+            if (!json_assert_type(values_handle,
+                                  JSON_ARRAY,
+                                  STR_LITERAL("Invalid enum property values format"))) {
+                break;
+            }
 
-            i64 idx = 0;
-            json_move_to_index(json, 0);
-            do {
-                values[idx] = str_create_copy(*json_get_string(json), &block_persistent_arena);
+            i64 len = json_get_length(values_handle);
+
+            string* values = arena_callocate(&block_persistent_arena,
+                                             sizeof *values * len /* , ALLOC_TAG_WORLD */);
+
+            i64 idx                            = 0;
+            JSONHandle property_element_handle = json_move_to_index(values_handle, 0);
+            while (json_is_ok(property_element_handle) && idx < len) {
+                values[idx] = str_create_copy(*json_get_string(property_element_handle),
+                                              &block_persistent_arena);
                 idx++;
-            } while (json_move_to_next_sibling(json) == JSONE_OK);
-            json_move_to_parent(json);
+                property_element_handle = json_move_to_next_sibling(property_element_handle);
+            }
 
-            register_enum_state_property(name_cpy, values, len);
-        } else if (str_compare_cstr(*type, "bool") == 0) {
-            register_bool_state_property(name_cpy);
-        } else {
-            log_fatalf("Invalid block state property type: %s.", cstr(type));
-            return;
+            register_enum_state_property(name, values, len);
+            break;
         }
-        json_move_to_parent(json);
-    } while (json_move_to_next_sibling(json) == JSONE_OK);
+        case BLOCK_PROP_INTEGER: {
+            JSONHandle min_handle = json_move_to_name(element_handle, STR_LITERAL("min"));
+            JSONHandle max_handle = json_move_to_name(element_handle, STR_LITERAL("max"));
+            if (json_get_type(min_handle) != JSON_INT || json_get_type(max_handle) != JSON_INT) {
+                log_errorf(
+                    "Failed to register integer block state property %s: missing min or max.",
+                    cstr(&name));
+                break;
+            }
+            register_integer_state_property(
+                name, json_get_int(min_handle), json_get_int(max_handle));
+            break;
+        }
+        case BLOCK_PROP_BOOL:
+            register_bool_state_property(name);
+            break;
+        default:
+            log_error("Invalid block state property type");
+            break;
+        }
+
+        element_handle = json_move_to_next_sibling(element_handle);
+    }
 }
 
 static void register_blocks_internal(JSON* json) {
 
-    json_move_cstr(json, "/blocks");
+    JSONHandle root_handle   = json_get_root(json);
+    JSONHandle blocks_handle = json_move_to_name(root_handle, STR_LITERAL("blocks"));
 
-    json_move_to_index(json, 0);
+    if (!json_assert_type(blocks_handle, JSON_OBJECT, STR_LITERAL("Invalid block list format"))) {
+        return;
+    }
 
-    do {
-        string* name = json_get_name(json);
+    JSONHandle element_handle = json_move_to_index(blocks_handle, 0);
+
+    while (json_is_ok(element_handle)) {
+        string* name = json_get_name(element_handle);
 
         Block blk = {0};
 
@@ -182,28 +224,29 @@ static void register_blocks_internal(JSON* json) {
             return;
         }
 
-        json_move_to_cstr(json, "state_definition");
-        i64 len = json_get_length(json);
+        JSONHandle state_definition_handle =
+            json_move_to_name(element_handle, STR_LITERAL("state_definition"));
+        i64 len = json_get_length(state_definition_handle);
 
         if (len > 0) {
             Vector state_properties;
             vect_init(&state_properties, &block_persistent_arena, len, sizeof(StateProperty*));
-            json_move_to_index(json, 0);
-            do {
-                i64 idx             = json_get_int(json);
+            JSONHandle state_def_element_handle = json_move_to_index(state_definition_handle, 0);
+            while (json_is_ok(state_def_element_handle)) {
+                i64 idx             = json_get_int(state_def_element_handle);
                 StateProperty* prop = pool_get(&property_pool, idx);
                 vect_add(&state_properties, &prop);
-            } while (json_move_to_next_sibling(json) == JSONE_OK);
-            json_move_to_parent(json);
-            create_state_definition(&blk, &state_properties, &block_persistent_arena, &blk.state_definition);
+                state_def_element_handle = json_move_to_next_sibling(state_def_element_handle);
+            }
+            create_state_definition(
+                &blk, &state_properties, &block_persistent_arena, &blk.state_definition);
         } else {
             create_state_definition(&blk, NULL, &block_persistent_arena, &blk.state_definition);
         }
 
-        json_move_to_parent(json);
-
         registry_register(REGISTRY_BLOCK_KEY, blk.id, &blk);
-    } while (json_move_to_next_sibling(json) == JSONE_OK);
+        element_handle = json_move_to_next_sibling(element_handle);
+    }
 }
 
 #ifdef DEBUG

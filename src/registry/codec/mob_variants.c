@@ -14,9 +14,11 @@ static WolfVariantAssets
 wolf_variant_assets_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_arena) {
     WolfVariantAssets result = {};
 
-    string angry = json_easy_get_string(json, "angry_texture", scratch_arena);
-    string wild  = json_easy_get_string(json, "wild_texture", scratch_arena);
-    string tame  = json_easy_get_string(json, "tame_texture", scratch_arena);
+    JSONHandle root_handle = json_get_root(json);
+
+    string angry = json_easy_get_string(root_handle, "angry_texture", scratch_arena);
+    string wild  = json_easy_get_string(root_handle, "wild_texture", scratch_arena);
+    string tame  = json_easy_get_string(root_handle, "tame_texture", scratch_arena);
 
     if (!angry.base || !wild.base || !tame.base)
         return result;
@@ -50,10 +52,10 @@ static const char* spawn_condition_type_values[] = {
 static u64 spawn_condition_type_value_count =
     sizeof spawn_condition_type_values / sizeof spawn_condition_type_values[0];
 
-static IDOrTag id_or_tag_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_arena) {
+static IDOrTag id_or_tag_from_json(JSONHandle root_handle, Arena* scratch_arena, Arena* persistent_arena) {
     UNUSED(scratch_arena);
     IDOrTag result = {};
-    string* s      = json_get_string(json);
+    string* s      = json_get_string(root_handle);
     ResourceID id;
     platform_assert(resid_parse(*s, persistent_arena, &id), "Failed to parse resid");
     bool is_tag = str_find_char(id.namespace, '#') == 0;
@@ -72,25 +74,26 @@ static string id_or_tag_to_string(const IDOrTag* id_or_tag, Arena* scratch_arena
 }
 
 static IDOrTagList
-id_or_tag_list_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_arena) {
-    if (json_get_type(json) == JSON_STRING) {
+id_or_tag_list_from_json(JSONHandle root_handle, Arena* scratch_arena, Arena* persistent_arena) {
+    if (json_get_type(root_handle) == JSON_STRING) {
         IDOrTag* elements = arena_callocate(persistent_arena, sizeof *elements * 1);
-        elements[0]       = id_or_tag_from_json(json, scratch_arena, persistent_arena);
+        elements[0]       = id_or_tag_from_json(root_handle, scratch_arena, persistent_arena);
         return (IDOrTagList){
             .elements      = elements,
             .element_count = 1,
         };
     }
 
-    i64 len = json_get_length(json);
+    i64 len = json_get_length(root_handle);
 
     IDOrTag* elements = arena_callocate(persistent_arena, sizeof *elements * len);
 
     i64 index = 0;
-    json_move_to_index(json, 0);
-    while (json_move_to_next_sibling(json) == JSONE_OK) {
-        elements[index] = id_or_tag_from_json(json, scratch_arena, persistent_arena);
+    JSONHandle element_handle = json_move_to_index(root_handle, 0);
+    while(json_is_ok(element_handle)) {
+        elements[index] = id_or_tag_from_json(element_handle, scratch_arena, persistent_arena);
         index++;
+        element_handle = json_move_to_next_sibling(element_handle);
     }
 
     return (IDOrTagList){
@@ -100,15 +103,16 @@ id_or_tag_list_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_are
 }
 
 static SpawnCondition
-spawn_condition_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_arena) {
+spawn_condition_from_json(JSONHandle root_handle, Arena* scratch_arena, Arena* persistent_arena) {
     SpawnCondition result = {
         .type = SPAWN_CONDITION_ALWAYS,
     };
 
-    json_easy_get_int(json, result, priority);
+    json_easy_get_int(root_handle, result, priority);
 
-    if (json_move_to_cstr(json, "condition") == JSONE_OK) {
-        u64 type_enum = json_easy_get_enum(json,
+    JSONHandle condition_handle = json_move_to_name(root_handle, STR_LITERAL("condition"));
+    if (json_is_ok(condition_handle)) {
+        u64 type_enum = json_easy_get_enum(condition_handle,
                                            "type",
                                            spawn_condition_type_values,
                                            spawn_condition_type_value_count,
@@ -118,31 +122,27 @@ spawn_condition_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_ar
 
         switch (result.type) {
         case SPAWN_CONDITION_BIOME:
-            json_move_to_cstr(json, "biomes");
-            result.data.biomes_or_structures = id_or_tag_list_from_json(json, scratch_arena, persistent_arena);
-            json_move_to_parent(json);
+            JSONHandle biomes_handle =json_move_to_name(condition_handle, STR_LITERAL("biomes"));
+            result.data.biomes_or_structures = id_or_tag_list_from_json(biomes_handle, scratch_arena, persistent_arena);
             break;
         case SPAWN_CONDITION_STRUCTURE:
-            json_move_to_cstr(json, "structures");
-            result.data.biomes_or_structures = id_or_tag_list_from_json(json, scratch_arena, persistent_arena);
-            json_move_to_parent(json);
+            JSONHandle structure_handle =json_move_to_name(condition_handle, STR_LITERAL("biomes"));
+            result.data.biomes_or_structures = id_or_tag_list_from_json(structure_handle, scratch_arena, persistent_arena);
             break;
         case SPAWN_CONDITION_MOON_BRIGHTNESS:
-            json_move_to_cstr(json, "range");
-            enum JSONType json_type = json_get_type(json);
+            JSONHandle range_handle = json_move_to_name(condition_handle, STR_LITERAL("range"));
+            enum JSONType json_type = json_get_type(range_handle);
             switch (json_type) {
             case JSON_FLOAT:
-                result.data.moon_brightness.min = json_get_float(json);
+                result.data.moon_brightness.min = json_get_float(root_handle);
                 result.data.moon_brightness.max = result.data.moon_brightness.min;
                 break;
             case JSON_OBJECT:
-                json_move_to_cstr(json, "min");
-                result.data.moon_brightness.min = json_get_float(json);
-                json_move_to_parent(json);
+                JSONHandle min_handle = json_move_to_name(range_handle, STR_LITERAL("min"));
+                result.data.moon_brightness.min = json_get_float(min_handle);
 
-                json_move_to_cstr(json, "max");
-                result.data.moon_brightness.max = json_get_float(json);
-                json_move_to_parent(json);
+                JSONHandle max_handle = json_move_to_name(range_handle, STR_LITERAL("max"));
+                result.data.moon_brightness.max = json_get_float(max_handle);
                 break;
             default:
                 platform_abort();
@@ -157,19 +157,20 @@ spawn_condition_from_json(JSON* json, Arena* scratch_arena, Arena* persistent_ar
     return result;
 }
 
-static SpawnCondition* spawn_conditions_from_json(JSON* json,
+static SpawnCondition* spawn_conditions_from_json(JSONHandle root_handle,
                                                   Arena* scratch_arena,
                                                   Arena* persistent_arena,
                                                   u64* out_len) {
-    i64 len = json_get_length(json);
+    i64 len = json_get_length(root_handle);
 
     SpawnCondition* conditions = arena_callocate(persistent_arena, sizeof *conditions * len);
 
     i64 index = 0;
-    json_move_to_index(json, 0);
-    while (json_move_to_next_sibling(json) == JSONE_OK) {
-        conditions[index] = spawn_condition_from_json(json, scratch_arena, persistent_arena);
+    JSONHandle element_handle = json_move_to_index(root_handle, 0);
+    while(json_is_ok(element_handle) && index < len) {
+        conditions[index] = spawn_condition_from_json(element_handle, scratch_arena, persistent_arena);
         index++;
+        element_handle = json_move_to_next_sibling(element_handle);
     }
 
     *out_len = len;
@@ -250,6 +251,7 @@ static void spawn_conditions_to_nbt(const SpawnCondition* conditions,
 
 DEFINE_FROM_JSON(WolfVariant, wolf_variant) {
     WolfVariant result = {};
+    JSONHandle root_handle = json_get_root(json);
 
     /* if (json_move_to_cstr(json, "assets") != JSONE_OK) { */
     /*     return (WolfVariant){}; */
@@ -265,10 +267,10 @@ DEFINE_FROM_JSON(WolfVariant, wolf_variant) {
     json_move_to_parent(json);
     */
 
-    if(json_move_to_cstr(json, "spawn_conditions") == JSONE_OK) {
+    JSONHandle spawn_conditions_handle = json_move_to_name(root_handle, STR_LITERAL("spawn_conditions"));
+    if(json_is_ok(spawn_conditions_handle)) {
         result.conditions =
-            spawn_conditions_from_json(json, scratch_arena, persistent_arena, &result.condition_count);
-        json_move_to_parent(json);
+            spawn_conditions_from_json(spawn_conditions_handle, scratch_arena, persistent_arena, &result.condition_count);
     }
 
     return result;

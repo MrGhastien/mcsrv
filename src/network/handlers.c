@@ -5,10 +5,11 @@
 #include "memory/allocators/arena.h"
 #include "packet.h"
 #include "packet_codec.h"
+#include "registry/codec.h"
+#include "registry_data.h"
 #include "resource/resource_id.h"
 #include "security.h"
 #include "utils.h"
-#include "registry_data.h"
 
 #include "containers/vector.h"
 #include "data/json.h"
@@ -57,28 +58,27 @@ DEF_PKT_HANDLER(status) {
     Arena arena = conn->scratch_arena;
     JSON json   = json_create(&arena, 1024);
 
-    json_set_root(&json, JSON_OBJECT);
-    json_cstr_put(&json, "version", JSON_OBJECT);
-    json_move_to_cstr(&json, "version");
+    JSONHandle root    = json_set_root(&json, JSON_OBJECT);
+    JSONHandle version = json_put(root, STR_LITERAL("version"), JSON_OBJECT);
 
-    json_cstr_put_str(&json, "name", STR_LITERAL("1.21"));
-    json_cstr_put_simple(&json, "protocol", JSON_INT, (union JSONSimpleValue) {.number = 767});
-    json_move_to_parent(&json);
-    json_cstr_put(&json, "players", JSON_OBJECT);
-    json_move_to_cstr(&json, "players");
+    json_put_str(version, STR_LITERAL("name"), STR_LITERAL("1.21"));
+    json_put_simple(
+        version, STR_LITERAL("protocol"), JSON_INT, (union JSONSimpleValue){.number = 767});
 
-    json_cstr_put_simple(&json, "max", JSON_INT, (union JSONSimpleValue) {.number = 69});
-    json_cstr_put_simple(&json, "online", JSON_INT, (union JSONSimpleValue) {.number = 0});
+    JSONHandle players = json_put(root, STR_LITERAL("players"), JSON_OBJECT);
 
-    json_move_to_parent(&json);
-    json_cstr_put_simple(
-        &json, "enforcesSecureChat", JSON_BOOL, (union JSONSimpleValue) {.boolean = false});
-    json_cstr_put_simple(
-        &json, "previewsChat", JSON_BOOL, (union JSONSimpleValue) {.boolean = false});
+    json_put_simple(players, STR_LITERAL("max"), JSON_INT, (union JSONSimpleValue){.number = 69});
+    json_put_simple(players, STR_LITERAL("online"), JSON_INT, (union JSONSimpleValue){.number = 0});
 
-    json_cstr_put(&json, "description", JSON_OBJECT);
-    json_move_to_cstr(&json, "description");
-    json_cstr_put_str(&json, "text", STR_LITERAL("Hello gamerz!"));
+    json_put_simple(root,
+                    STR_LITERAL("enforcesSecureChat"),
+                    JSON_BOOL,
+                    (union JSONSimpleValue){.boolean = false});
+    json_put_simple(
+        root, STR_LITERAL("previewsChat"), JSON_BOOL, (union JSONSimpleValue){.boolean = false});
+
+    JSONHandle description =    json_put(root, STR_LITERAL("description"), JSON_OBJECT);
+    json_put_str(description, STR_LITERAL("text"), STR_LITERAL("Hello gamerz!"));
 
     enum JSONStatus json_status = json_to_string(&json, &arena, &response.data);
     if (json_status != JSONE_OK) {
@@ -150,23 +150,23 @@ static bool send_login_success(Connection* conn, JSON* json) {
 
 #endif
 
-    if (json_move_to_cstr(json, "name") != JSONE_OK)
+    JSONHandle json_root = json_get_root(json);
+    JSONHandle name_handle = json_move_to_name(json_root, STR_LITERAL("name"));
+    if(!json_is_ok(name_handle))
         return false;
-    string* name = json_get_string(json);
+    string* name = json_get_string(name_handle);
 
     PacketLoginSuccess login_success = {
         .username      = str_create_copy(*name, &conn->scratch_arena),
         .strict_errors = true,
     };
-    json_move_to_parent(json);
-    json_move_to_cstr(json, "id");
-    string* uuid = json_get_string(json);
+    JSONHandle id_handle = json_move_to_name(json_root, STR_LITERAL("id"));
+    string* uuid = json_get_string(id_handle);
     if (!parse_uuid(uuid, login_success.uuid))
         return false;
 
-    json_move_to_parent(json);
-    json_move_to_cstr(json, "properties");
-    i64 property_count = json_get_length(json);
+    JSONHandle properties_handle = json_move_to_name(json_root, STR_LITERAL("properties"));
+    i64 property_count = json_get_length(properties_handle);
     if (property_count == -1)
         return false;
 
@@ -175,22 +175,14 @@ static bool send_login_success(Connection* conn, JSON* json) {
 
     for (i64 i = 0; i < property_count; i++) {
         PlayerProperty* property = vect_reserve(&login_success.properties);
-        json_move_to_index(json, i);
+        JSONHandle property_handle = json_move_to_index(properties_handle, i);
 
-        json_move_to_cstr(json, "name");
-        string* prop_name = json_get_string(json);
-        property->name    = str_create_copy(*prop_name, &conn->scratch_arena);
+        property->name = json_easy_get_string(property_handle, "name", &conn->scratch_arena);
+        property->value = json_easy_get_string(property_handle, "value", &conn->scratch_arena);
+        string signature = json_easy_get_string(property_handle, "signature", &conn->scratch_arena);
 
-        json_move_to_cstr(json, "value");
-        string* prop_value = json_get_string(json);
-        property->value    = str_create_copy(*prop_value, &conn->scratch_arena);
-
-        if (json_move_to_cstr(json, "signature") == JSONE_OK) {
-            string* prop_sig    = json_get_string(json);
-            property->signature = *prop_sig;
-            property->is_signed = true;
-        } else
-            property->is_signed = false;
+        property->signature = signature;
+        property->is_signed = signature.base != NULL;
     }
 
     create_send_packet(PKT_LOGIN_SUCCESS, &login_success, conn);
