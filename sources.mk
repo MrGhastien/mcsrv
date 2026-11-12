@@ -40,6 +40,7 @@ SRCS := $(SRC_DIR)/logger1.c \
 		$(SRC_DIR)/registry/codec/dimension_type.c \
 		$(SRC_DIR)/registry/codec/painting_variant.c \
 		$(SRC_DIR)/registry/codec/mob_variants.c \
+		$(SRC_DIR)/registry/codec/biome.c \
 		$(SRC_DIR)/registry/registry.c \
 		$(SRC_DIR)/resource/resource_id.c \
 		$(SRC_DIR)/data/json/json.c \
