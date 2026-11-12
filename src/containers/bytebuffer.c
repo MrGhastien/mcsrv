@@ -316,6 +316,16 @@ void bytebuf_write_i64(ByteBuffer* buffer, i64 num) {
     bytebuf_write(buffer, &num, sizeof num);
 }
 
+void bytebuf_write_f64(ByteBuffer* buffer, f64 num) {
+    num = fhton64(num);
+    bytebuf_write(buffer, &num, sizeof num);
+}
+
+void bytebuf_write_f32(ByteBuffer* buffer, f32 num) {
+    num = fhton32(num);
+    bytebuf_write(buffer, &num, sizeof num);
+}
+
 void bytebuf_write_varint(ByteBuffer* buffer, int n) {
     u8 buf[4];
     u64 i = 0;
@@ -389,6 +399,32 @@ i64 bytebuf_read_varint(ByteBuffer* buffer, i32* out) {
     }
     *out = res;
     return bytebuf_register_read(buffer, i);
+}
+
+i64 bytebuf_read_f64(ByteBuffer* buffer, f64* out_num) {
+    f64 num_to_convert;
+    if (buffer->size < sizeof(num_to_convert))
+        return 0;
+
+    i64 res = bytebuf_read(buffer, sizeof num_to_convert, &num_to_convert);
+    if (res > 0) {
+        *out_num = fntoh64(num_to_convert);
+    }
+
+    return res;
+}
+
+i64 bytebuf_read_f32(ByteBuffer* buffer, f32* out_num) {
+    f32 num_to_convert;
+    if (buffer->size < sizeof(num_to_convert))
+        return 0;
+
+    i64 res = bytebuf_read(buffer, sizeof num_to_convert, &num_to_convert);
+    if (res > 0) {
+        *out_num = fntoh32(num_to_convert);
+    }
+
+    return res;
 }
 
 i64 bytebuf_read_mcstring(ByteBuffer* buffer, Arena* arena, string* out_str) {

@@ -272,10 +272,10 @@ DEF_PKT_HANDLER(login_ack) {
     PacketKnownDatapacks known_datapacks = {0};
     vect_init(&known_datapacks.known_packs, &conn->scratch_arena, 1, sizeof(KnownDatapack));
     KnownDatapack* pack = vect_reserve(&known_datapacks.known_packs);
-    *pack               = (KnownDatapack) {
-                      .namespace = str_view("minecraft"),
-                      .id        = str_view("core"),
-                      .version   = str_view("1.21"),
+    *pack               = (KnownDatapack){
+        .namespace = str_view("minecraft"),
+        .id        = str_view("core"),
+        .version   = str_view("1.21"),
     };
 
     create_send_packet(PKT_CFG_KNOWN_DATAPACKS_CLIENT, &known_datapacks, conn);
@@ -343,7 +343,6 @@ DEF_PKT_HANDLER(cfg_finish_config_ack) {
     log_debug("Switching connection state to PLAY.");
     conn->state = STATE_PLAY;
 
-
     PacketLoginPlay play = {
         .player_entity_id      = conn->player_entity_id,
         .hardcore              = false,
@@ -363,10 +362,21 @@ DEF_PKT_HANDLER(cfg_finish_config_ack) {
         .has_death_location    = false,
         .portal_cooldown       = 0,
         .sea_level             = 64,
-        .enforce_secure_chat = false,
+        .enforce_secure_chat   = false,
     };
 
     create_send_packet(PKT_PLAY_LOGIN, &play, conn);
+
+    PacketSynchronizePlayerPosition sync_pos = {
+        .position    = {0, 100, 0},
+        //.velocity    = {0, 0, 0},
+        .yaw         = 0,
+        .pitch       = 0,
+        .flags = 0,
+        .teleport_id = 0,
+    };
+
+    create_send_packet(PKT_PLAY_SYNC_PLAYER_POS, &sync_pos, conn);
 
     return true;
 }
@@ -398,5 +408,17 @@ DEF_PKT_HANDLER(cfg_respack_response) {
                payload->result);
     UNUSED(payload);
     // TODO: Handle resource packs
+    return true;
+}
+
+/* === PLAY === */
+DEF_PKT_HANDLER(play_player_pos) {
+    UNUSED(pkt);
+    UNUSED(conn);
+    return true;
+}
+DEF_PKT_HANDLER(play_player_pos_rot) {
+    UNUSED(pkt);
+    UNUSED(conn);
     return true;
 }

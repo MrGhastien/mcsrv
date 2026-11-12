@@ -122,11 +122,16 @@ enum PacketType {
     /** @name Configuration */
     /**@{*/
     /** @ref State#STATE_PLAY "Play" phase (Client-Bound) */
+    PKT_PLAY_GAME_EVENT = 34,
     PKT_PLAY_LOGIN = 0x2b,
+    PKT_PLAY_SYNC_PLAYER_POS = 64,
     /** @ref State#STATE_PLAY "Play" phase (Server-Bound) */
+    PKT_PLAY_ACCEPT_TELEPORTATION = 0,
+    PKT_PLAY_PLAYER_POS = 26,
+    PKT_PLAY_PLAYER_POS_ROT = 27,
     /**@}*/
 
-    _PKT_TYPE_COUNT = 0x2c
+    _PKT_TYPE_COUNT = 121
 };
 
 /**
@@ -444,6 +449,27 @@ typedef struct {
     Vec3i death_position;
     Vector dimension_names;
 } PacketLoginPlay;
+
+typedef struct {
+    Vec3d position;
+    // Vec3d velocity;
+    f32 yaw;
+    f32 pitch;
+    u8 /*u32*/ flags;
+    i32 teleport_id;
+} PacketSynchronizePlayerPosition;
+
+typedef struct {
+    Vec3d pos;
+    bool on_ground;
+} PacketSetPlayerPos;
+
+typedef struct {
+    Vec3d pos;
+    f32 yaw;
+    f32 pitch;
+    bool on_ground;
+} PacketSetPlayerPosRot;
 
 #endif /* ! PACKET_H */
 

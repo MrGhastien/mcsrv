@@ -124,6 +124,9 @@ void bytebuf_write(ByteBuffer* buffer, const void* data, size_t size);
  * @param num The number to write into the buffer.
  */
 void bytebuf_write_i64(ByteBuffer* buffer, i64 num);
+
+void bytebuf_write_f64(ByteBuffer* buffer, f64 num);
+void bytebuf_write_f32(ByteBuffer* buffer, f32 num);
 /**
  * Writes a 23 bit signed integer at the end of a byte buffer, encoded as a Minecraft VarInt.
  *
@@ -186,6 +189,9 @@ i64 bytebuf_read_varint(ByteBuffer* buffer, i32* out);
  * @return The number of bytes read.
  */
 i64 bytebuf_read_mcstring(ByteBuffer* buffer, Arena* arena, string* out_str);
+
+i64 bytebuf_read_f64(ByteBuffer* buffer, f64* out_num);
+i64 bytebuf_read_f32(ByteBuffer* buffer, f32* out_num);
 
 /**
  * Reads arbitrary data from a byte buffer, without registering the read.

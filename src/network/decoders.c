@@ -3,6 +3,7 @@
 #include "containers/vector.h"
 #include "definitions.h"
 #include "logger.h"
+#include "memory/allocators/arena.h"
 #include "memory/mem_tags.h"
 #include "packet.h"
 #include "utils/bitwise.h"
@@ -174,6 +175,50 @@ DEF_PKT_DECODER(cfg_respack_response) {
         return;
 
     payload->result = tmp;
+
+    packet->payload = payload;
+}
+
+/* === PLAY === */
+
+DEF_PKT_DECODER(play_player_pos) {
+    PacketSetPlayerPos* payload = arena_callocate(arena, sizeof *payload);
+
+    if (bytebuf_read_f64(bytes, &payload->pos.x) <= 0)
+        return;
+
+    if (bytebuf_read_f64(bytes, &payload->pos.y) <= 0)
+        return;
+
+    if (bytebuf_read_f64(bytes, &payload->pos.z) <= 0)
+        return;
+
+    if (bytebuf_read(bytes, sizeof(bool), &payload->on_ground) <= 0)
+        return;
+
+    packet->payload = payload;
+}
+
+DEF_PKT_DECODER(play_player_pos_rot) {
+    PacketSetPlayerPosRot* payload = arena_callocate(arena, sizeof *payload);
+
+    if (bytebuf_read_f64(bytes, &payload->pos.x) <= 0)
+        return;
+
+    if (bytebuf_read_f64(bytes, &payload->pos.y) <= 0)
+        return;
+
+    if (bytebuf_read_f64(bytes, &payload->pos.z) <= 0)
+        return;
+
+    if (bytebuf_read_f32(bytes, &payload->yaw) <= 0)
+        return;
+
+    if (bytebuf_read_f32(bytes, &payload->pitch) <= 0)
+        return;
+
+    if (bytebuf_read(bytes, sizeof(bool), &payload->on_ground) <= 0)
+        return;
 
     packet->payload = payload;
 }

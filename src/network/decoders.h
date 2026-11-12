@@ -56,4 +56,8 @@ DEF_PKT_DECODER(cfg_keep_alive);
 DEF_PKT_DECODER(cfg_respack_response);
 DEF_PKT_DECODER(cfg_known_datapacks);
 
+/* === PLAY === */
+DEF_PKT_DECODER(play_player_pos);
+DEF_PKT_DECODER(play_player_pos_rot);
+
 #endif /* ! DECODERS_H */

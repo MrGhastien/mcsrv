@@ -11,9 +11,11 @@
 
 #define HTON(size) i##size hton##size(i##size x)
 #define UHTON(size) u##size uhton##size(u##size x)
+#define FHTON(size) f##size fhton##size(f##size x)
 
 #define NTOH(size) i##size ntoh##size(i##size x)
 #define UNTOH(size) u##size untoh##size(u##size x)
+#define FNTOH(size) f##size fntoh##size(f##size x)
 
 u64 ceil_two_pow(u64 num);
 u64 u64_log2(u64 x);
@@ -39,5 +41,10 @@ NTOH(64);
 UNTOH(16);
 UNTOH(32);
 UNTOH(64);
+
+FHTON(32);
+FHTON(64);
+FNTOH(32);
+FNTOH(64);
 
 #endif /* ! BITWISE_H */

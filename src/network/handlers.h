@@ -57,4 +57,8 @@ DEF_PKT_HANDLER(cfg_pong);
 DEF_PKT_HANDLER(cfg_respack_response);
 DEF_PKT_HANDLER(cfg_known_datapacks);
 
+/* === PLAY === */
+DEF_PKT_HANDLER(play_player_pos);
+DEF_PKT_HANDLER(play_player_pos_rot);
+
 #endif /* ! HANDLER_H */

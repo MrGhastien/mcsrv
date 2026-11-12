@@ -285,6 +285,8 @@ DEF_PKT_ENCODER(cfg_server_links) {
     }
 }
 
+/* === PLAY === */
+
 DEF_PKT_ENCODER(play_login) {
     PacketLoginPlay* payload = pkt->payload;
 
@@ -326,4 +328,25 @@ DEF_PKT_ENCODER(play_login) {
     bytebuf_write_varint(buffer, payload->portal_cooldown);
     bytebuf_write_varint(buffer, payload->sea_level);
     write_bool(buffer, payload->enforce_secure_chat);
+}
+
+DEF_PKT_ENCODER(play_sync_player_pos) {
+    PacketSynchronizePlayerPosition* payload = pkt->payload;
+
+    bytebuf_write_f64(buffer, payload->position.x);
+    bytebuf_write_f64(buffer, payload->position.y);
+    bytebuf_write_f64(buffer, payload->position.z);
+
+    /* bytebuf_write_f64(buffer, payload->velocity.x); */
+    /* bytebuf_write_f64(buffer, payload->velocity.y); */
+    /* bytebuf_write_f64(buffer, payload->velocity.z); */
+
+    bytebuf_write_f32(buffer, payload->yaw);
+    bytebuf_write_f32(buffer, payload->pitch);
+
+    /* u32 endian_flags = uhton32(payload->flags); */
+    /* bytebuf_write(buffer, &endian_flags, sizeof endian_flags); */
+    bytebuf_write(buffer, &payload->flags, sizeof(u8));
+
+    bytebuf_write_varint(buffer, payload->teleport_id);
 }

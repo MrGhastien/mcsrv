@@ -222,6 +222,27 @@ static PacketFunction function_table[_STATE_COUNT][_PKT_TYPE_COUNT] = {
             NULL,
             "PLAY_LOGIN"
         },
+        [PKT_PLAY_PLAYER_POS] = {
+            &PKT_DECODER(play_player_pos),
+            &PKT_HANDLER(play_player_pos),
+            NULL,
+            "PLAY_PLAYER_POSITION",
+            NULL,
+        },
+        [PKT_PLAY_PLAYER_POS_ROT] = {
+            &PKT_DECODER(play_player_pos_rot),
+            &PKT_HANDLER(play_player_pos_rot),
+            NULL,
+            "PLAY_PLAYER_POSITION_AND_ROTATION",
+            NULL,
+        },
+        [PKT_PLAY_SYNC_PLAYER_POS] = {
+            NULL,
+            NULL,
+            &PKT_ENCODER(play_sync_player_pos),
+            NULL,
+            "PLAY_SYNC_PLAYER_POS"
+        },
     }
 };
 
@@ -234,7 +255,11 @@ static PacketFunction* get_pkt_funcs(const Packet* pkt, const Connection* conn) 
         log_errorf("Could not get packet functions: connection is in an invalid state %i.", state);
         return NULL;
     }
-    return &row[type];
+    PacketFunction* funcs = &row[type];
+
+    if (funcs->clientbound_name == nullptr && funcs->serverbound_name == nullptr)
+        return nullptr;
+    return funcs;
 }
 
 pkt_acceptor get_pkt_handler(const Packet* pkt, Connection* conn) {

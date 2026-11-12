@@ -62,5 +62,6 @@ DEF_PKT_ENCODER(cfg_server_links);
 
 /* === PLAY === */
 DEF_PKT_ENCODER(play_login);
+DEF_PKT_ENCODER(play_sync_player_pos);
 
 #endif /* ! ENCODERS_H */
