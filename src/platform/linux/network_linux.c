@@ -328,6 +328,20 @@ enum IOCode empty_buffer(Connection* conn) {
 }
 static enum IOCode handle_connection_io(NetworkContext* ctx, Connection* conn, i32 events) {
     enum IOCode io_code = IOC_OK;
+
+    if (events & EPOLLOUT && conn->pending_send) {
+        conn->pending_send = false;
+        io_code            = empty_buffer(conn);
+        switch (io_code) {
+        case IOC_CLOSED:
+        case IOC_ERROR:
+            close_connection(ctx, conn);
+            break;
+        default:
+            break;
+        }
+    }
+
     if (events & EPOLLIN && conn->pending_recv) {
         conn->pending_recv = false;
         io_code            = fill_buffer(conn);
@@ -343,19 +357,6 @@ static enum IOCode handle_connection_io(NetworkContext* ctx, Connection* conn, i
             break;
         case IOC_ERROR:
             log_error("An error occurred while processing a connection.");
-            close_connection(ctx, conn);
-            break;
-        default:
-            break;
-        }
-    }
-
-    if (events & EPOLLOUT && conn->pending_send) {
-        conn->pending_send = false;
-        io_code            = empty_buffer(conn);
-        switch (io_code) {
-        case IOC_CLOSED:
-        case IOC_ERROR:
             close_connection(ctx, conn);
             break;
         default:

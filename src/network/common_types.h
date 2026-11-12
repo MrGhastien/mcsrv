@@ -26,6 +26,7 @@ enum IOCode {
     IOC_AGAIN =
         3, /**< Data could not be read all at once, we should try reading more when possible. */
     IOC_PENDING = 4, /**< Read operations are pending. */
+    IOC_IGNORE = 5,
 };
 
 typedef struct NetworkContext {

@@ -12,8 +12,10 @@
 
 void send_packet(const Packet* pkt, Connection* conn) {
     pkt_encoder encoder = get_pkt_encoder(pkt, conn);
-    if (!encoder)
+    if (!encoder) {
+        log_errorf("No packet encoder implemented for %i", pkt->id);
         return;
+    }
 
     mcmutex_lock(&conn->mutex);
     Arena scratch_arena       = conn->scratch_arena;

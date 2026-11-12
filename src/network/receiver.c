@@ -94,8 +94,9 @@ static enum IOCode decode_packet(ByteBuffer* bytes, Connection* conn, Packet* ou
 
     pkt_decoder decoder = get_pkt_decoder(out_pkt, conn);
     if (!decoder) {
-        log_error("Received packet is not supported yet !");
-        return IOC_ERROR;
+        log_errorf("Received packet is not supported yet ! (id: 0x%x)", out_pkt->id);
+        bytebuf_register_read(recv_ctx.pkt_buffer, out_pkt->payload_length);
+        return IOC_IGNORE;
     }
 
     u64 previous_size = recv_ctx.pkt_buffer->size;
@@ -136,11 +137,13 @@ enum IOCode receive_packet(Connection* conn) {
         log_trace("Trying to receive packet.");
         code = decode_packet(&conn->recv_buffer, conn, conn->packet_cache);
         log_tracef("RESULT : %i", code);
-        if (code != IOC_OK)
+        if (code != IOC_OK && code != IOC_IGNORE)
             return code;
 
-        if (!handle_packet(conn->packet_cache, conn))
-            return IOC_ERROR;
+        if(code == IOC_OK) {
+            if (!handle_packet(conn->packet_cache, conn))
+                return IOC_ERROR;
+        }
 
         conn->packet_cache = NULL;
         arena_clear(&conn->scratch_arena);
