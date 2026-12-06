@@ -7,6 +7,7 @@
 #include "memory/allocators/arena.h"
 #include "memory/mem_tags.h"
 #include "platform/platform.h"
+#include "platform/time.h"
 #include "registry/codec.h"
 #include "resource/resource_id.h"
 
@@ -207,7 +208,16 @@ void registry_system_init(void) {
 
     log_debug("Registry subsystem initialized.");
 
+
+    struct timespec register_start_time;
+    platform_assert(timestamp(&register_start_time), "Failed to get time");
+
     register_game_elements();
+
+    struct timespec register_end_time;
+    platform_assert(timestamp(&register_end_time), "Failed to get time");
+
+    log_debugf("Registry population took %.2f ms", time_elapsed(register_start_time, register_end_time) / 1e6);
 }
 
 void registry_system_cleanup(void) {

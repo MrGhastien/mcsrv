@@ -6,6 +6,7 @@
 #include "network/network.h"
 #include "platform/mc_thread.h"
 #include "platform/platform.h"
+#include "platform/time.h"
 #include "registry/registry.h"
 #include "utils/iomux.h"
 
@@ -62,7 +63,15 @@ int main(int argc, char** argv) {
     (void) argv;
     i32 res = 0;
 
+    struct timespec init_start_time;
+    platform_assert(timestamp(&init_start_time), "Failed to get time");
+
     res = init("0.0.0.0", 25565, 10);
+
+    struct timespec init_end_time;
+    platform_assert(timestamp(&init_end_time), "Failed to get time");
+
+    log_debugf("Initialization took %.2f ms", time_elapsed(init_start_time, init_end_time) / 1e6);
 
     if (res != 0) {
         return res;
